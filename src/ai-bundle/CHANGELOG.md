@@ -1,6 +1,11 @@
 CHANGELOG
 =========
 
+0.12
+----
+
+ * Add execution traces to the profiler: agents and toolboxes are wired to a `Tracer` in debug mode, and the AI panel renders the span tree per run (durations, token usage, errors)
+
 0.11
 ----
 

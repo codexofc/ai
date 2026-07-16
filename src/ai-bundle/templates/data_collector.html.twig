@@ -1,5 +1,40 @@
 {% extends '@WebProfiler/Profiler/layout.html.twig' %}
 
+{% block head %}
+    {{ parent() }}
+
+    <style>
+        .ai-trace-tree, .ai-trace-tree ul {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-family-monospace);
+            font-size: var(--font-size-monospace, 13px);
+        }
+        .ai-trace-tree ul {
+            margin-left: 9px;
+            padding-left: 20px;
+            border-left: 1px solid var(--table-border, #ddd);
+        }
+        .ai-trace-tree li {
+            padding: 3px 0;
+        }
+        .ai-trace-span-type {
+            display: inline-block;
+            min-width: 52px;
+            text-align: center;
+            text-transform: uppercase;
+            font-size: 11px;
+        }
+        .ai-trace-span-duration, .ai-trace-span-tokens {
+            color: var(--color-muted);
+        }
+        .ai-trace-span-error {
+            color: var(--color-error);
+        }
+    </style>
+{% endblock %}
+
 {% block toolbar %}
     {% if collector.platformCalls|length > 0 %}
         {% set icon %}
@@ -96,6 +131,37 @@
             </div>
         </div>
     </section>
+    <h3>Execution Traces</h3>
+    {% if collector.traces|length %}
+        {% for trace in collector.traces %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>
+                            Trace <code>{{ trace.id }}</code>
+                            {% if trace.duration is not null %}
+                                <span class="text-muted">({{ '%.2f'|format(trace.duration) }}s)</span>
+                            {% endif %}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            <ul class="ai-trace-tree">
+                                {{ _self.trace_span(trace, trace.rootSpan) }}
+                            </ul>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        {% endfor %}
+    {% else %}
+        <div class="empty">
+            <p>No traces were recorded.</p>
+        </div>
+    {% endif %}
+
     <h3>Platform Calls</h3>
     {% if collector.platformCalls|length %}
         <div class="sf-tabs">
@@ -317,3 +383,31 @@
         </div>
     {% endif %}
 {% endblock %}
+
+{% macro trace_span(trace, span) %}
+    <li>
+        <span class="badge ai-trace-span-type {{ span.hasFailed ? 'status-error' : 'status-success' }}">{{ span.type.value }}</span>
+        <strong>{{ span.name }}</strong>
+        {% if span.duration is not null %}
+            <span class="ai-trace-span-duration">{{ '%.2f'|format(span.duration) }}s</span>
+        {% endif %}
+        {% if span.attribute('gen_ai.usage.input_tokens') is not null %}
+            <span class="ai-trace-span-tokens">
+                · in: {{ span.attribute('gen_ai.usage.input_tokens') }}
+                {%- if span.attribute('gen_ai.usage.cache_read.input_tokens') %} (cache: {{ span.attribute('gen_ai.usage.cache_read.input_tokens') }}){% endif %}
+                · out: {{ span.attribute('gen_ai.usage.output_tokens') }}
+            </span>
+        {% endif %}
+        {% if span.hasFailed %}
+            <span class="ai-trace-span-error">{{ span.attribute('error.type') }}: {{ span.attribute('error.message') }}</span>
+        {% endif %}
+        {% set children = trace.children(span) %}
+        {% if children|length %}
+            <ul>
+                {% for child in children %}
+                    {{ _self.trace_span(trace, child) }}
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </li>
+{% endmacro %}

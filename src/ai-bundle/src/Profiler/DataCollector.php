@@ -20,6 +20,8 @@ use Symfony\AI\Platform\Metadata\Metadata;
 use Symfony\AI\Platform\Result\ToolCallResult;
 use Symfony\AI\Platform\Result\VectorResult;
 use Symfony\AI\Platform\Tool\Tool;
+use Symfony\AI\Platform\Trace\InMemoryTraceExporter;
+use Symfony\AI\Platform\Trace\Trace;
 use Symfony\AI\Platform\TraceablePlatform;
 use Symfony\AI\Store\TraceableStore;
 use Symfony\Bundle\FrameworkBundle\DataCollector\AbstractDataCollector;
@@ -93,6 +95,7 @@ final class DataCollector extends AbstractDataCollector implements LateDataColle
         iterable $chats,
         iterable $agents,
         iterable $stores,
+        private readonly ?InMemoryTraceExporter $traceExporter = null,
     ) {
         $this->platforms = iterator_to_array($platforms);
         $this->toolboxes = iterator_to_array($toolboxes);
@@ -117,6 +120,7 @@ final class DataCollector extends AbstractDataCollector implements LateDataColle
             'chats' => array_merge(...array_map(static fn (TraceableChat $chat): array => $chat->getCalls(), $this->chats)),
             'agents' => array_merge(...array_map(static fn (TraceableAgent $agent): array => $agent->getCalls(), $this->agents)),
             'stores' => array_merge(...array_map(static fn (TraceableStore $store): array => $store->getCalls(), $this->stores)),
+            'traces' => $this->traceExporter?->getTraces() ?? [],
         ];
     }
 
@@ -184,6 +188,14 @@ final class DataCollector extends AbstractDataCollector implements LateDataColle
     public function getStores(): array
     {
         return $this->data['stores'] ?? [];
+    }
+
+    /**
+     * @return Trace[]
+     */
+    public function getTraces(): array
+    {
+        return $this->data['traces'] ?? [];
     }
 
     /**

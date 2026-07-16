@@ -11,6 +11,7 @@
 
 namespace Symfony\AI\AiBundle\DependencyInjection;
 
+use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Toolbox\TraceableToolbox;
 use Symfony\AI\Agent\TraceableAgent;
 use Symfony\AI\Chat\TraceableChat;
@@ -87,6 +88,15 @@ final class DebugCompilerPass implements CompilerPassInterface
                 ->addTag('kernel.reset', ['method' => 'reset']);
             $suffix = u($agent)->afterLast('.')->toString();
             $container->setDefinition('ai.traceable_agent.'.$suffix, $traceableAgentDefinition);
+
+            $agentDefinition = $container->getDefinition($agent);
+            if (Agent::class === $agentDefinition->getClass()) {
+                $agentDefinition->setArgument('$tracer', new Reference('ai.tracer'));
+            }
+        }
+
+        foreach (array_keys($container->findTaggedServiceIds('ai.toolbox')) as $toolbox) {
+            $container->getDefinition($toolbox)->setArgument('$tracer', new Reference('ai.tracer'));
         }
 
         foreach (array_keys($container->findTaggedServiceIds('ai.store')) as $store) {

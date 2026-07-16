@@ -82,6 +82,8 @@ use Symfony\AI\Platform\StructuredOutput\ResponseFormatFactory;
 use Symfony\AI\Platform\StructuredOutput\ResponseFormatFactoryInterface;
 use Symfony\AI\Platform\StructuredOutput\Serializer as StructuredOutputSerializer;
 use Symfony\AI\Platform\StructuredOutput\Validator\ValidatorSubscriber;
+use Symfony\AI\Platform\Trace\InMemoryTraceExporter;
+use Symfony\AI\Platform\Trace\Tracer;
 use Symfony\AI\Store\Command\ClearStoreCommand;
 use Symfony\AI\Store\Command\DropStoreCommand;
 use Symfony\AI\Store\Command\IndexCommand;
@@ -271,6 +273,15 @@ return static function (ContainerConfigurator $container): void {
             ])
             ->tag('kernel.event_listener', ['event' => ToolCallArgumentsResolved::class])
 
+        // tracing
+        ->set('ai.trace_exporter.in_memory', InMemoryTraceExporter::class)
+            ->tag('kernel.reset', ['method' => 'reset'])
+        ->set('ai.tracer', Tracer::class)
+            ->args([
+                [service('ai.trace_exporter.in_memory')],
+            ])
+            ->tag('kernel.reset', ['method' => 'reset'])
+
         // profiler
         ->set('ai.data_collector', DataCollector::class)
             ->args([
@@ -280,6 +291,7 @@ return static function (ContainerConfigurator $container): void {
                 tagged_iterator('ai.traceable_chat'),
                 tagged_iterator('ai.traceable_agent'),
                 tagged_iterator('ai.traceable_store'),
+                service('ai.trace_exporter.in_memory'),
             ])
             ->tag('data_collector', ['id' => 'ai'])
 
