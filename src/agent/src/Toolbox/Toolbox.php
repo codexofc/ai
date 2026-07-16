@@ -25,6 +25,9 @@ use Symfony\AI\Agent\Toolbox\Source\SourceCollection;
 use Symfony\AI\Agent\Toolbox\ToolFactory\ReflectionToolFactory;
 use Symfony\AI\Platform\Result\ToolCall;
 use Symfony\AI\Platform\Tool\Tool;
+use Symfony\AI\Platform\Trace\NullTracer;
+use Symfony\AI\Platform\Trace\SpanType;
+use Symfony\AI\Platform\Trace\TracerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -55,6 +58,7 @@ final class Toolbox implements ToolboxInterface
         private readonly ToolCallArgumentResolverInterface $argumentResolver = new ToolCallArgumentResolver(),
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly ?EventDispatcherInterface $eventDispatcher = null,
+        private readonly TracerInterface $tracer = new NullTracer(),
     ) {
     }
 
@@ -76,6 +80,16 @@ final class Toolbox implements ToolboxInterface
     }
 
     public function execute(ToolCall $toolCall): ToolResult
+    {
+        return $this->tracer->trace(
+            SpanType::TOOL,
+            $toolCall->getName(),
+            fn (): ToolResult => $this->doExecute($toolCall),
+            ['gen_ai.tool.name' => $toolCall->getName(), 'gen_ai.tool.call.arguments' => $toolCall->getArguments()],
+        );
+    }
+
+    private function doExecute(ToolCall $toolCall): ToolResult
     {
         $metadata = $this->getMetadata($toolCall);
 

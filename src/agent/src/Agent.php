@@ -17,6 +17,11 @@ use Symfony\AI\Platform\Exception\ExceptionInterface;
 use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\AI\Platform\PlatformInterface;
 use Symfony\AI\Platform\Result\ResultInterface;
+use Symfony\AI\Platform\TokenUsage\TokenUsageInterface;
+use Symfony\AI\Platform\Trace\NullTracer;
+use Symfony\AI\Platform\Trace\Span;
+use Symfony\AI\Platform\Trace\SpanType;
+use Symfony\AI\Platform\Trace\TracerInterface;
 
 /**
  * @author Christopher Hertel <mail@christopher-hertel.de>
@@ -34,6 +39,7 @@ final class Agent implements AgentInterface
         private readonly iterable $inputProcessors = [],
         private readonly iterable $outputProcessors = [],
         private readonly string $name = 'agent',
+        private readonly TracerInterface $tracer = new NullTracer(),
     ) {
     }
 
@@ -56,6 +62,19 @@ final class Agent implements AgentInterface
      */
     public function call(MessageBag $messages, array $options = []): ResultInterface
     {
+        return $this->tracer->trace(
+            SpanType::AGENT,
+            $this->name,
+            fn (): ResultInterface => $this->doCall($messages, $options),
+            ['gen_ai.agent.name' => $this->name],
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function doCall(MessageBag $messages, array $options): ResultInterface
+    {
         $input = new Input($this->getModel(), $messages, $options);
         foreach ($this->inputProcessors as $inputProcessor) {
             if (!$inputProcessor instanceof InputProcessorInterface) {
@@ -73,7 +92,31 @@ final class Agent implements AgentInterface
         $messages = $input->getMessageBag();
         $options = $input->getOptions();
 
-        $result = $this->platform->invoke($model, $messages, $options)->getResult();
+        $result = $this->tracer->trace(
+            SpanType::MODEL,
+            $model,
+            function (Span $span) use ($model, $messages, $options): ResultInterface {
+                $result = $this->platform->invoke($model, $messages, $options)->getResult();
+
+                $tokenUsage = $result->getMetadata()->get('token_usage');
+                if ($tokenUsage instanceof TokenUsageInterface) {
+                    $usage = [
+                        'gen_ai.usage.input_tokens' => $tokenUsage->getPromptTokens(),
+                        'gen_ai.usage.output_tokens' => $tokenUsage->getCompletionTokens(),
+                        'gen_ai.usage.cache_read.input_tokens' => $tokenUsage->getCacheReadTokens(),
+                        'gen_ai.usage.cache_creation.input_tokens' => $tokenUsage->getCacheCreationTokens(),
+                    ];
+                    foreach ($usage as $attribute => $tokens) {
+                        if (null !== $tokens) {
+                            $span->setAttribute($attribute, $tokens);
+                        }
+                    }
+                }
+
+                return $result;
+            },
+            ['gen_ai.request.model' => $model],
+        );
 
         $output = new Output($model, $result, $messages, $options);
         foreach ($this->outputProcessors as $outputProcessor) {

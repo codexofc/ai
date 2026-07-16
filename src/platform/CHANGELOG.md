@@ -1,6 +1,12 @@
 CHANGELOG
 =========
 
+0.12
+----
+
+ * Add execution trace model (`Trace`, `Span`, `SpanType`) with `TracerInterface`, a default `Tracer` and a `NullTracer`
+ * Add `TraceExporterInterface` extension point with an `InMemoryTraceExporter` implementation
+
 0.11
 ----
 

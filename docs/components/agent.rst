@@ -838,6 +838,40 @@ useful when certain interactions shouldn't be influenced by the memory context::
     ]);
 
 
+Execution Tracing
+-----------------
+
+An agent run can be recorded as an execution trace: a tree of typed spans covering the agent run itself,
+every model invocation (including token usage) and every tool execution. Pass a
+``Symfony\AI\Platform\Trace\Tracer`` to the agent and the toolbox, and register an exporter to consume
+completed traces::
+
+    use Symfony\AI\Agent\Agent;
+    use Symfony\AI\Agent\Toolbox\AgentProcessor;
+    use Symfony\AI\Agent\Toolbox\Toolbox;
+    use Symfony\AI\Platform\Trace\InMemoryTraceExporter;
+    use Symfony\AI\Platform\Trace\SpanType;
+    use Symfony\AI\Platform\Trace\Tracer;
+
+    $exporter = new InMemoryTraceExporter();
+    $tracer = new Tracer([$exporter]);
+
+    $toolbox = new Toolbox([$someTool], tracer: $tracer);
+    $processor = new AgentProcessor($toolbox);
+    $agent = new Agent($platform, 'gpt-4o-mini', [$processor], [$processor], tracer: $tracer);
+
+    $agent->call($messages);
+
+    $trace = $exporter->getTraces()[0];
+    $trace->getDuration();                     // duration of the whole run in seconds
+    $trace->getSpans(SpanType::MODEL);         // model invocations, with gen_ai.usage.* attributes
+    $trace->getSpans(SpanType::TOOL);          // tool executions, with arguments and errors
+
+Span attributes follow the `OpenTelemetry GenAI semantic conventions`_ where one exists, so bridging
+traces to an OpenTelemetry backend is a plain mapping. Custom exporters implement
+``Symfony\AI\Platform\Trace\TraceExporterInterface``; the default ``NullTracer`` keeps tracing a no-op
+when none is configured.
+
 Testing
 -------
 
@@ -1050,4 +1084,5 @@ Code Examples
 .. _`Chat with static memory`: https://github.com/symfony/ai/blob/main/examples/memory/static.php
 .. _`Chat with embedding search memory`: https://github.com/symfony/ai/blob/main/examples/memory/mariadb.php
 .. _`Human-in-the-Loop Confirmation`: https://github.com/symfony/ai/blob/main/examples/toolbox/confirmation.php
+.. _`OpenTelemetry GenAI semantic conventions`: https://github.com/open-telemetry/semantic-conventions-genai
 .. _`Tool Call Argument Validation`: https://github.com/symfony/ai/blob/main/examples/toolbox/validation.php

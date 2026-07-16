@@ -1,6 +1,11 @@
 CHANGELOG
 =========
 
+0.12
+----
+
+ * Add execution tracing to `Agent` and `Toolbox` via an optional `TracerInterface` argument, producing a span tree per run (agent, model and tool spans, including token usage)
+
 0.11
 ----
 
